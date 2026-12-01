@@ -13,7 +13,14 @@ import (
 type App struct {
 	ctx    context.Context
 	cancel context.CancelFunc
-	store  keystore.Store
+	store  *keystore.Store
+}
+
+// VaultStatus exposes only the local vault state, path, and a non-secret reason code.
+type VaultStatus struct {
+	State    string `json:"state"`
+	FilePath string `json:"filePath"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // KeyRecord describes API key metadata returned to the frontend.
@@ -40,7 +47,7 @@ type KeyProbeResult struct {
 
 // NewApp creates a new App application struct
 func NewApp() *App {
-	return &App{}
+	return &App{ctx: context.Background(), store: &keystore.Store{}}
 }
 
 // startup is called when the app starts. The context is saved
@@ -49,9 +56,87 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx, a.cancel = context.WithCancel(ctx)
 }
 
-// shutdown cancels any outstanding probes when the desktop application exits.
+// shutdown cancels probes/unlock backoff and releases the derived vault key.
 func (a *App) shutdown(_ context.Context) {
-	a.cancel()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.store.Close()
+}
+
+// GetVaultStatus inspects the local vault without requesting a password.
+func (a *App) GetVaultStatus() (VaultStatus, error) {
+	status, err := a.store.Status()
+	return VaultStatus{State: status.State, FilePath: status.FilePath, Reason: status.Reason}, err
+}
+
+// SetupVault creates and unlocks a new vault; existing files are never overwritten.
+func (a *App) SetupVault(password string) error {
+	if err := a.ctx.Err(); err != nil {
+		return err
+	}
+	return a.store.Setup(password)
+}
+
+// UnlockVault opens a locked vault without exposing decrypted data to the UI.
+// An unlocked session with an unchanged file succeeds without reauthenticating the password.
+func (a *App) UnlockVault(password string) error {
+	return a.store.Unlock(a.ctx, password)
+}
+
+// ExportVault saves encrypted bytes through a native dialog. Cancellation returns false, nil.
+// Selecting the active vault or a same-file alias returns an error, not export success.
+func (a *App) ExportVault() (bool, error) {
+	status, err := a.store.Status()
+	if err != nil {
+		return false, err
+	}
+	if status.State != keystore.StateUnlocked {
+		return false, keystore.ErrVaultLocked
+	}
+	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title: "Export encrypted vault", DefaultFilename: "keys.json",
+		Filters:              []runtime.FileFilter{{DisplayName: "JSON vault (*.json)", Pattern: "*.json"}},
+		CanCreateDirectories: true,
+	})
+	if err != nil || path == "" {
+		return false, err
+	}
+	if err := a.ctx.Err(); err != nil {
+		return false, err
+	}
+	// The Store rechecks the session and file after the user has closed the dialog.
+	if err := a.store.ExportTo(path); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// ImportVault copies a portable encrypted vault without asking for its password.
+// It is only available before initialization and leaves the imported file locked.
+func (a *App) ImportVault() (bool, error) {
+	status, err := a.store.Status()
+	if err != nil {
+		return false, err
+	}
+	if status.State != keystore.StateUninitialized {
+		return false, keystore.ErrVaultExists
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Import encrypted vault", DefaultFilename: "keys.json",
+		Filters: []runtime.FileFilter{{DisplayName: "JSON vault (*.json)", Pattern: "*.json"}},
+	})
+	if err != nil || path == "" {
+		return false, err
+	}
+	if err := a.ctx.Err(); err != nil {
+		return false, err
+	}
+	// Revalidate initialization after the dialog; another request may have set it up.
+	if err := a.store.ImportFrom(path); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // SaveKey stores an encrypted API key after the frontend validates required fields.
@@ -123,7 +208,8 @@ func (a *App) ProbeKey(id string) (KeyProbeResult, error) {
 	if err != nil {
 		return result, err
 	}
-	// Match metadata first: unsupported providers must not attempt decryption.
+	// All metadata is now encrypted too. Match it before Reveal so unsupported
+	// providers never receive a plaintext key or trigger a network request.
 	if !probe.Supports(record.Provider) {
 		result.Status = string(probe.Unsupported)
 		return result, nil

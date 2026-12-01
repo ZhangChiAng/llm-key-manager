@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { Loading } from 'tdesign-vue-next'
 import type { main } from '../../wailsjs/go/models'
 import { useKeyManager } from '../composables/useKeyManager'
@@ -12,8 +12,8 @@ const {
   probeKeys,
   probeState,
   keys,
-  isSaving,
-  isLoading,
+  isBusy,
+  isVaultBusy,
   copyingKeyId,
   deletingKeyId,
   clearMessages,
@@ -23,6 +23,11 @@ const {
 
 const selectedEditRecord = ref<main.KeyRecord | null>(null)
 const expandedProviders = reactive(new Map<string, boolean>())
+
+onBeforeUnmount(() => {
+  selectedEditRecord.value = null
+  expandedProviders.clear()
+})
 
 type ProviderGroup = {
   provider: string
@@ -66,7 +71,7 @@ const groupedKeys = computed(() => {
  * plaintext key material is not requested from the backend.
  */
 function openEditDialog(record: main.KeyRecord) {
-  if (isProbing.value) return
+  if (isBusy.value) return
   clearMessages()
   selectedEditRecord.value = record
 }
@@ -104,9 +109,7 @@ function toggleProvider(provider: string) {
         theme="default"
         variant="outline"
         :loading="isProbing"
-        :disabled="
-          isProbing || !canProbe || isLoading || isSaving || !!deletingKeyId || !!selectedEditRecord
-        "
+        :disabled="isBusy || !canProbe || !!selectedEditRecord"
         @click="probeKeys"
         >过期检测</t-button
       >
@@ -171,7 +174,7 @@ function toggleProvider(provider: string) {
                     theme="default"
                     variant="text"
                     size="small"
-                    :disabled="isProbing"
+                    :disabled="isBusy"
                     @click="openEditDialog(record)"
                   >
                     编辑
@@ -181,12 +184,13 @@ function toggleProvider(provider: string) {
                     variant="text"
                     size="small"
                     :loading="copyingKeyId === record.id"
+                    :disabled="isVaultBusy || !!copyingKeyId"
                     @click="copyKey(record)"
                   >
                     复制
                   </t-button>
                   <t-popconfirm
-                    :confirm-btn="{ disabled: isProbing }"
+                    :confirm-btn="{ disabled: isBusy }"
                     content="确认删除这条 Key 记录？"
                     theme="danger"
                     @confirm="deleteKey(record)"
@@ -195,7 +199,7 @@ function toggleProvider(provider: string) {
                       theme="danger"
                       variant="text"
                       size="small"
-                      :disabled="isProbing"
+                      :disabled="isBusy"
                       :loading="deletingKeyId === record.id"
                     >
                       删除

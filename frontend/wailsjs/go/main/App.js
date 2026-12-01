@@ -10,6 +10,18 @@ export function DeleteKey(arg1) {
   return window['go']['main']['App']['DeleteKey'](arg1);
 }
 
+export function ExportVault() {
+  return window['go']['main']['App']['ExportVault']();
+}
+
+export function GetVaultStatus() {
+  return window['go']['main']['App']['GetVaultStatus']();
+}
+
+export function ImportVault() {
+  return window['go']['main']['App']['ImportVault']();
+}
+
 export function ListKeys() {
   return window['go']['main']['App']['ListKeys']();
 }
@@ -24,6 +36,14 @@ export function ProbeKey(arg1) {
 
 export function SaveKey(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveKey'](arg1, arg2, arg3);
+}
+
+export function SetupVault(arg1) {
+  return window['go']['main']['App']['SetupVault'](arg1);
+}
+
+export function UnlockVault(arg1) {
+  return window['go']['main']['App']['UnlockVault'](arg1);
 }
 
 export function UpdateKey(arg1, arg2, arg3, arg4) {

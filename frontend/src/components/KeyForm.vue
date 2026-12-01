@@ -18,6 +18,7 @@ const emit = defineEmits<{
 
 /** Validates trimmed drafts without changing the values sent to the backend. */
 function submit() {
+  if (props.disabled) return
   if (!provider.value.trim() || !name.value.trim() || (props.requireValue && !value.value.trim())) {
     emit(
       'invalid',

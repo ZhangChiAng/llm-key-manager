@@ -6,6 +6,12 @@ export function CopyKey(arg1:string):Promise<void>;
 
 export function DeleteKey(arg1:string):Promise<void>;
 
+export function ExportVault():Promise<boolean>;
+
+export function GetVaultStatus():Promise<main.VaultStatus>;
+
+export function ImportVault():Promise<boolean>;
+
 export function ListKeys():Promise<Array<main.KeyRecord>>;
 
 export function ListProviderPresets():Promise<Array<string>>;
@@ -13,5 +19,9 @@ export function ListProviderPresets():Promise<Array<string>>;
 export function ProbeKey(arg1:string):Promise<main.KeyProbeResult>;
 
 export function SaveKey(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function SetupVault(arg1:string):Promise<void>;
+
+export function UnlockVault(arg1:string):Promise<void>;
 
 export function UpdateKey(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;

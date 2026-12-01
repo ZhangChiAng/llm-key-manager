@@ -34,6 +34,22 @@ export namespace main {
 	        this.updatedAt = source["updatedAt"];
 	    }
 	}
+	export class VaultStatus {
+	    state: string;
+	    filePath: string;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new VaultStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.filePath = source["filePath"];
+	        this.reason = source["reason"];
+	    }
+	}
 
 }
 

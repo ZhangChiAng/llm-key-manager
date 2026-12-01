@@ -1,10 +1,10 @@
 <script lang="ts" setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { main } from '../../wailsjs/go/models'
 import { useKeyManager } from '../composables/useKeyManager'
 import KeyForm from './KeyForm.vue'
 
-/** The dialog receives metadata only; a blank key value preserves its ciphertext. */
+/** The dialog receives metadata only; a blank key value preserves the saved key. */
 const props = defineProps<{
   record: main.KeyRecord
 }>()
@@ -12,7 +12,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { providerPresets, updateKey } = useKeyManager()
+const { providerPresets, isBusy, updateKey } = useKeyManager()
 
 const form = reactive({
   provider: props.record.provider,
@@ -29,19 +29,36 @@ const isUnchanged = computed(
     form.value.trim() === '',
 )
 
-/** Keeps the draft open on write failure and closes after a successful update. */
-async function save() {
-  errorMessage.value = ''
+let isActive = true
 
+function clearDraft() {
+  form.provider = ''
+  form.name = ''
+  form.value = ''
+  errorMessage.value = ''
+}
+
+watch(isVisible, (visible) => {
+  if (!visible) clearDraft()
+})
+onBeforeUnmount(() => {
+  isActive = false
+  clearDraft()
+})
+
+/** Keeps the draft open on write failure; stale completions cannot revive a closed form. */
+async function save() {
+  if (isUpdating.value || isBusy.value || isUnchanged.value || !isActive) return
+  errorMessage.value = ''
   isUpdating.value = true
 
   try {
     await updateKey(props.record.id, form.provider, form.name, form.value)
-    isVisible.value = false
+    if (isActive) isVisible.value = false
   } catch (error) {
-    errorMessage.value = (error as Error).message
+    if (isActive && isVisible.value) errorMessage.value = (error as Error).message
   } finally {
-    isUpdating.value = false
+    if (isActive) isUpdating.value = false
   }
 }
 </script>
@@ -52,6 +69,7 @@ async function save() {
     header="编辑 Key"
     width="520px"
     :footer="false"
+    :close-btn="!isUpdating"
     :close-on-overlay-click="!isUpdating"
     :close-on-esc-keydown="!isUpdating"
     @closed="emit('close')"
@@ -64,6 +82,7 @@ async function save() {
       :require-value="false"
       layout="stacked"
       value-placeholder="留空表示不修改"
+      :disabled="isBusy || isUpdating"
       @submit="save"
       @invalid="errorMessage = $event"
     >
@@ -78,7 +97,7 @@ async function save() {
             <t-button
               theme="primary"
               type="submit"
-              :disabled="isUpdating || isUnchanged"
+              :disabled="isBusy || isUpdating || isUnchanged"
               :loading="isUpdating"
             >
               保存

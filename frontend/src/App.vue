@@ -2,16 +2,20 @@
 import { onMounted } from 'vue'
 import AddKeyPanel from './components/AddKeyPanel.vue'
 import KeyListPanel from './components/KeyListPanel.vue'
+import VaultGatePanel from './components/VaultGatePanel.vue'
 import { useKeyManager } from './composables/useKeyManager'
 
-const { refreshKeys } = useKeyManager()
+const { vaultState, initVault } = useKeyManager()
 
-onMounted(refreshKeys)
+onMounted(initVault)
 </script>
 
 <template>
   <main class="app-shell">
-    <AddKeyPanel />
-    <KeyListPanel />
+    <VaultGatePanel v-if="vaultState !== 'unlocked'" />
+    <template v-else>
+      <AddKeyPanel />
+      <KeyListPanel />
+    </template>
   </main>
 </template>

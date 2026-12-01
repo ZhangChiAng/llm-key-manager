@@ -1,11 +1,13 @@
 <script lang="ts" setup>
-import { reactive } from 'vue'
+import { onBeforeUnmount, reactive } from 'vue'
 import { useKeyManager } from '../composables/useKeyManager'
 import KeyForm from './KeyForm.vue'
 
 const {
   providerPresets,
-  isProbing,
+  isBusy,
+  isExporting,
+  exportVault,
   errorMessage,
   successMessage,
   isSaving,
@@ -21,21 +23,32 @@ const form = reactive({
   value: '',
 })
 
+let isActive = true
+
+function clearDraft() {
+  form.provider = ''
+  form.name = ''
+  form.value = ''
+}
+
+onBeforeUnmount(() => {
+  isActive = false
+  clearDraft()
+})
+
 function showValidationError(message: string) {
-  if (isProbing.value) return
+  if (isBusy.value) return
   clearMessages()
   errorMessage.value = message
 }
 
 /** Clears the draft after a successful write, even if reloading the list fails. */
 async function submitKey() {
-  if (isProbing.value) return
+  if (isBusy.value) return
   clearMessages()
 
-  if (await saveKey(form.provider, form.name, form.value)) {
-    form.provider = ''
-    form.name = ''
-    form.value = ''
+  if ((await saveKey(form.provider, form.name, form.value)) && isActive) {
+    clearDraft()
   }
 }
 </script>
@@ -45,17 +58,28 @@ async function submitKey() {
     <div class="panel-header">
       <div>
         <h1>LLM Key Manager</h1>
-        <p>本地加密保存 API Key。</p>
+        <p>用主密码加密保存 API Key，可导出加密文件并在其他电脑导入。</p>
       </div>
-      <t-button
-        theme="default"
-        variant="outline"
-        :loading="isLoading"
-        :disabled="isProbing"
-        @click="refreshKeys"
-      >
-        刷新
-      </t-button>
+      <div class="header-actions">
+        <t-button
+          theme="default"
+          variant="outline"
+          :loading="isExporting"
+          :disabled="isBusy"
+          @click="exportVault"
+        >
+          导出保管库
+        </t-button>
+        <t-button
+          theme="default"
+          variant="outline"
+          :loading="isLoading"
+          :disabled="isBusy"
+          @click="refreshKeys"
+        >
+          刷新
+        </t-button>
+      </div>
     </div>
 
     <KeyForm
@@ -66,7 +90,7 @@ async function submitKey() {
       :require-value="true"
       layout="inline"
       value-placeholder="sk-..."
-      :disabled="isProbing"
+      :disabled="isBusy"
       @submit="submitKey"
       @invalid="showValidationError"
     >
@@ -75,7 +99,7 @@ async function submitKey() {
           <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
           <p v-else-if="successMessage" class="success-message">{{ successMessage }}</p>
           <span v-else></span>
-          <t-button theme="primary" type="submit" :loading="isSaving" :disabled="isProbing"
+          <t-button theme="primary" type="submit" :loading="isSaving" :disabled="isBusy"
             >保存</t-button
           >
         </div>
@@ -92,6 +116,12 @@ async function submitKey() {
   gap: 20px;
   padding: 24px;
   border-bottom: 1px solid #e8edf3;
+}
+
+.header-actions {
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .panel-header p {
@@ -116,6 +146,7 @@ h1 {
 
 @media (max-width: 760px) {
   .panel-header,
+  .header-actions,
   .form-actions {
     flex-direction: column;
     align-items: stretch;
